@@ -105,6 +105,7 @@ the environment; screenshots and `report.json` go to the directory given.
 ```bash
 MGR_P=<prefix> MGR_P_PASS=… MGR_B=<prefix> MGR_B_PASS=… node test/manager-live.mjs <out-dir>
 # local: DOMAIN=localhost INSECURE=1 …; another Manager build: MANAGER_URL=…; one half: ONLY=P or ONLY=B
+# PHONE=1: ExtAuth_Simulator.php (hem-api-tester) as the phone through api.encedo.com: pair, sign in, allow, decline, unpair
 ```
 
 State of the suites (local `test.localhost` and production `test.playground.ence.do`):

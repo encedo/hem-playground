@@ -10,6 +10,10 @@
 //   DOMAIN      playground.ence.do (default; `localhost` for the local playground, with INSECURE=1)
 //   MANAGER_URL https://manager.<DOMAIN>/ (default), or another Manager build to try against the same modules
 //   ONLY        P or B, to run one half
+//   PHONE=1     on module P also a phone: ExtAuth_Simulator.php from hem-api-tester (TESTER_DIR, default
+//               ../hem-api-tester, read only) in the hem-tester:php container, answering through the real
+//               api.encedo.com: paired from the Manager's QR text, a sign-in with the phone, an operation
+//               allowed and one declined on it, then unpaired
 //
 // Before the browser starts, the SDK puts each module where its half begins: P personalised with MGR_P_PASS
 // if it is in its box, B wiped with MGR_B_PASS if it is personalised (as the Manager's own wipe does).
@@ -17,7 +21,7 @@
 // Passwords only in the environment; nothing of them is printed or saved. The 24 words of module B are
 // shown on screen by the Manager (and so in its screenshot): B is wiped at the end, so they open nothing.
 // Chromium over the DevTools protocol, no dependencies (Node 22+ WebSocket), as test/shots.mjs.
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -80,17 +84,23 @@ for (let i = 0; i < 50 && !target; i++) { await sleep(200); try { target = (awai
 if (!target) { console.error('chromium did not open the devtools port'); process.exit(2); }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-let id = 0; const pending = new Map(); const logs = [];
+let id = 0; const pending = new Map(); const logs = []; const eventReqs = new Set(); const events = [];
 ws.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
   if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
   if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) logs.push(`${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description).join(' ')}`);
+  // the broker's event id of a phone request (POST /notify/event/new), for the simulated phone
+  if (m.method === 'Network.responseReceived' && /\/notify\/event\/new$/.test(m.params.response.url)) eventReqs.add(m.params.requestId);
+  if (m.method === 'Network.loadingFinished' && eventReqs.has(m.params.requestId)) {
+    eventReqs.delete(m.params.requestId);
+    send('Network.getResponseBody', { requestId: m.params.requestId }).then((b) => { try { const e = JSON.parse(b.body).eventid; if (e) events.push(e); } catch {} }).catch(() => {});
+  }
   if (m.method === 'Runtime.exceptionThrown') logs.push('EXCEPTION ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
 };
 const send = (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); });
 const js = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
 const waitFor = async (expression, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await js(expression)) return true; } catch {} await sleep(150); } return false; };
-await send('Runtime.enable'); await send('Page.enable');
+await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable');
 await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: profile });   // the proof PDF lands in the throwaway profile
 
 // -- steps ---------------------------------------------------------------------------------
@@ -184,6 +194,7 @@ async function runP() {
     return await js(`(document.body.textContent.match(/\\d+ entries verified[^.]*/) ?? [''])[0]`);
   });
 
+  if (process.env.PHONE) await phone();
   await passwordRoundTrip();
   await step('sign out', signOut);
 }
@@ -260,6 +271,86 @@ async function openKey(label) {
   await must(`[...document.querySelectorAll('tbody tr:not(.detail)')].length === 1`, `no single row for ${label}`);
   if (!(await js(`!!document.querySelector('tr.detail')`))) await js(`document.querySelector('tbody tr td.actions button').click(); true`);
   await must(`!!document.querySelector('tr.detail') && [...document.querySelectorAll('button')].some(b => b.textContent === 'Delete this key')`, 'the key did not open');
+}
+
+// -- the phone: ExtAuth_Simulator.php as the Authenticator app ------------------------------------
+
+async function phone() {
+  const exchange = await fs.mkdtemp(path.join(os.tmpdir(), 'mgr-live-phone-'));
+  const tester = path.resolve(process.env.TESTER_DIR ?? '../hem-api-tester');
+  const name = `mgr-live-phone-${RUN}`;
+  // the tester is copied inside the container (it stays untouched); out/ is the exchange directory on this side
+  execFileSync('docker', ['run', '-d', '--rm', '--name', name, '--network', 'host', '--user', `${process.getuid()}:${process.getgid()}`, '-e', `HEM_DOMAIN=${P}.${DOMAIN}`,
+    '-v', `${tester}:/tester:ro`, '-v', `${path.resolve('test/tester-config.php')}:/cfg/append.php:ro`, '-v', `${exchange}:/out`,
+    'hem-tester:php', 'sh', '-c', 'mkdir -p /tmp/t && cp -r /tester/. /tmp/t/ && cat /cfg/append.php >> /tmp/t/config.php && cd /tmp/t && rm -rf out && ln -s /out out && exec php ExtAuth_Simulator.php serve'], { stdio: 'ignore' });
+  const file = path.join(exchange, 'extauth_exchange.json');
+  // one message at a time: the simulator deletes the file when it has read it
+  const tell = async (msg) => { for (let i = 0; i < 100 && await fs.access(file).then(() => true, () => false); i++) await sleep(100); await fs.writeFile(file, JSON.stringify(msg)); };
+  const simLog = () => { try { return execFileSync('docker', ['logs', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').slice(-3).join(' | '); } catch { return ''; } };
+  // the phone answers every request the page sends it, as a person holding it would: allow, or what a step asks for
+  let expect = 'allow', answered = 0, live = true;
+  const pump = (async () => { while (live) { if (events.length) { await tell({ type: 'event', eventid: events.shift(), expect }); answered++; } else await sleep(200); } })();
+  await sleep(1500);
+  try {
+    let phones = 0;
+    await step('phone: pair from the QR text', async () => {
+      await go('#/phones'); await must(`${settled} && /phone/i.test(document.querySelector('h1').textContent)`, 'the phones did not render', 30000);
+      phones = await js(`document.querySelectorAll('tbody tr:not(.detail)').length`);
+      await js(`navigator.clipboard.writeText = async (t) => { window.__qr = t; }; true`);   // "Copy link" hands over the exact QR text
+      await mustClick('Pair a phone');
+      await must(`!!document.querySelector('figure.qr svg')`, 'no pairing QR', 30000);
+      await mustClick('Copy link');
+      await must(`!!window.__qr`, 'the QR text was not copied');
+      const qr = JSON.parse(await js(`window.__qr`));
+      await tell({ type: 'pair', qr });
+      await must(`document.body.textContent.includes('Paired. The phone is a key in the keychain now')`, `the phone did not pair (simulator: ${simLog()})`, 60000);
+      await must(`document.querySelectorAll('tbody tr:not(.detail)').length === ${phones + 1}`, 'the new phone is not listed');
+      return `QR ${Object.keys(qr).join(', ')}`;
+    });
+    await step('phone: sign in with it', async () => {
+      await signOut(); events.length = 0;
+      await mustClick('Ask my phone');
+      // signing in again lands on the page that was open
+      await must(`!!document.querySelector('.sidebar') && document.body.textContent.includes('signed in with the phone')`, `the phone sign-in did not get in (simulator: ${simLog()})`, 60000);
+      if (!(await js(`document.body.textContent.includes('signed in with the phone')`))) throw new Error('the masthead does not say how');
+    });
+    await step('phone: an operation it allows (the operation log)', async () => {
+      const n = answered;
+      await go('#/log');
+      await must(`${settled} && /log file/.test(document.querySelector('h1').textContent)`, `the log did not open (simulator: ${simLog()})`, 60000);
+      return answered > n ? 'asked the phone' : 'no request: the token was already held';
+    });
+    await step('phone: an operation it declines (a new key)', async () => {
+      await go('#/keychain'); await must(`${settled} && /key/.test(document.querySelector('h1').textContent)`, 'the keychain did not render', 60000);
+      const n = await js(`+(document.querySelector('h1').textContent.match(/^\\d+/)?.[0] ?? 0)`);
+      expect = 'deny';
+      await mustClick('Create key pair');
+      await must(`!!document.querySelector('form.card input[placeholder="wg-peer-04"]')`, 'the create form did not open');
+      await js(`(() => { const f = document.querySelector('form.card'); f.querySelector('input[placeholder="wg-peer-04"]').value = ${q(`${TAG}-declined`)}; f.requestSubmit(); return true; })()`);
+      await must(`!document.querySelector('.card.asking') && !document.querySelector('.veil') && /declined/i.test(document.body.textContent)`, `the refusal was not reported (simulator: ${simLog()})`, 60000);
+      expect = 'allow';
+      if (await js(`+(document.querySelector('h1').textContent.match(/^\\d+/)?.[0] ?? 0)`) !== n) throw new Error('a key was made all the same');
+      return await js(`[...document.querySelectorAll('.error, [role=alert]')].map(e => e.textContent.trim()).join(' | ')`);
+    });
+    await step('phone: unpair (signed in with the password)', async () => {
+      await signOut(); await signIn(P_PASS);
+      await go('#/phones'); await must(`${settled} && document.querySelectorAll('tbody tr:not(.detail)').length === ${phones + 1}`, 'the phones did not render', 30000);
+      await js(`[...document.querySelectorAll('tbody tr:not(.detail)')].find(r => r.textContent.includes('ExtAuth_Simulator')).querySelector('td.actions button').click(); true`);
+      await must(`!!document.querySelector('tr.detail')`, 'unpair did not ask first');
+      await js(`[...document.querySelectorAll('tr.detail button')].find(b => b.textContent.startsWith('Unpair')).click(); true`);
+      await must(`document.querySelectorAll('tbody tr:not(.detail)').length === ${phones} || document.querySelector('.veil h1')?.textContent === 'Do it anyway?'`, 'the phone did not unpair', 30000);
+      if (await js(`document.querySelector('.veil h1')?.textContent === 'Do it anyway?'`)) {
+        const why = await js(`document.querySelector('.veil').textContent.replace(/\\s+/g, ' ').slice(0, 160)`);
+        await click('Do it anyway', `document.querySelector('.veil')`);
+        await must(`document.querySelectorAll('tbody tr:not(.detail)').length === ${phones}`, 'the phone did not go', 30000);
+        return `the broker refused, removed anyway: ${why}`;
+      }
+    });
+  } finally {
+    live = false; await pump;
+    try { execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' }); } catch {}
+    await fs.rm(exchange, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 async function changePassword(from, to) {
