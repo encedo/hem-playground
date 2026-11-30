@@ -97,6 +97,16 @@ alone and only pointed at the module:
 test/run-tester.sh test_1.php test_3.php test_4.php     # or no argument: every test
 ```
 
+The Manager against live modules, in headless Chromium, by hand: one
+personalised module (`MGR_P`, left as it was found) and one in its box (`MGR_B`,
+personalised through the Manager and wiped back into its box). Passwords only in
+the environment; screenshots and `report.json` go to the directory given.
+
+```bash
+MGR_P=<prefix> MGR_P_PASS=… MGR_B=<prefix> MGR_B_PASS=… node test/manager-live.mjs <out-dir>
+# local: DOMAIN=localhost INSECURE=1 …; another Manager build: MANAGER_URL=…; one half: ONLY=P or ONLY=B
+```
+
 State of the suites (local `test.localhost` and production `test.playground.ence.do`):
 
 | Suite | Result |
