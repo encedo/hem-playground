@@ -11,6 +11,9 @@ RUN apk add --no-cache openssl
 COPY server ./server
 COPY manager/index.html manager/favicon.svg ./manager/
 COPY manager/app ./manager/app
+# the Manager's own commit in its masthead, 2.0.5 (1a2b3c4), given by deploy/deploy.sh
+ARG MANAGER_COMMIT=
+RUN [ -z "$MANAGER_COMMIT" ] || sed -i "s/'@@COMMIT@@'\.replace/'$MANAGER_COMMIT'.replace/" manager/app/version.js
 COPY manager/sdk/hem-sdk.js manager/sdk/hem-sdk.browser.js ./manager/sdk/
 RUN node -e "require('crypto').generateKeyPairSync('ml-kem-768')" && chown -R node:node /app
 USER node

@@ -14,9 +14,10 @@ HOST=${1:-attest.encedo.com}
 [ -f manager/sdk/hem-sdk.js ] || { echo "submodules missing: git submodule update --init --recursive"; exit 1; }
 VERSION=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo '')
 COMMIT=$(git rev-parse --short=7 HEAD)$(git diff --quiet HEAD -- . ':!sdk' 2>/dev/null || echo +)
+MCOMMIT=$(git -C manager rev-parse --short=7 HEAD)$(git -C manager diff --quiet HEAD 2>/dev/null || echo +)
 scp -q deploy/compose.prod.yaml "$HOST:/opt/hem-playground/"
 tar -c Dockerfile .dockerignore server manager/index.html manager/favicon.svg manager/app \
        manager/sdk/hem-sdk.js manager/sdk/hem-sdk.browser.js \
-  | ssh "$HOST" "docker build -q --build-arg PG_VERSION=$VERSION --build-arg PG_COMMIT=$COMMIT -t hem-playground:latest - >/dev/null && cd /opt/hem-playground && docker compose -f compose.prod.yaml up -d && docker image prune -f >/dev/null"
+  | ssh "$HOST" "docker build -q --build-arg PG_VERSION=$VERSION --build-arg PG_COMMIT=$COMMIT --build-arg MANAGER_COMMIT=$MCOMMIT -t hem-playground:latest - >/dev/null && cd /opt/hem-playground && docker compose -f compose.prod.yaml up -d && docker image prune -f >/dev/null"
 ssh "$HOST" "cd /opt/hem-playground && sleep 3 && docker compose -f compose.prod.yaml exec -T app node server/tools/encrypt-at-rest.mjs"
 echo "deployed $VERSION ($COMMIT) to $HOST"
