@@ -27,6 +27,9 @@
 .pg-choices legend { padding: 0; margin-bottom: 6px; }
 .field > label.choice, .choice { display: grid; grid-template-columns: 16px 40px minmax(0, 1fr); column-gap: 10px; align-items: center; justify-items: start; text-align: left; min-height: 36px; font-family: var(--sans); font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--ink-soft); cursor: pointer; }
 .choice input { margin: 0; width: 16px; height: 16px; accent-color: var(--sealed); }
+/* the Manager's own .choice is a name chip (a frame, a drawn dot); a radio here is neither */
+label.choice { padding: 0; border: 0; border-radius: 0; background: none; overflow-wrap: normal; }
+label.choice::before { content: none; }
 .choice .mono { font-size: 13px; color: var(--ink); }
 .choice.block { grid-template-columns: 16px minmax(0, 1fr); align-items: start; padding: 6px 0; }
 .choice.block input { margin-top: 3px; }
