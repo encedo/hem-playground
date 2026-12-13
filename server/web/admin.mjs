@@ -55,11 +55,13 @@ ${waiting.map((m) => `<tr><td class="mono">${esc(m.prefix)}</td><td class="mono"
 <td><div class="acts">${actForm(m.prefix, 'approve', 'Approve', csrf, '')}${actForm(m.prefix, 'reject', 'Reject', csrf)}</div></td></tr>`).join('')}
 </tbody></table></div></section>` : '';
   // an owner's modules are all theirs: no Owner column for them
-  const rows = onPage.map((m) => `<tr><td class="mono" title="${esc(m.prefix)}"><a href="/m/${esc(m.prefix)}">${esc(m.prefix)}</a></td>${owner ? '' : `<td class="mono" title="${esc(m.email)}">${esc(m.email)}</td>`}<td class="mono">${esc(m.variant)}</td>
-<td>${pill(m.state)}</td><td>${m.inited ? 'Yes' : 'Not yet'}</td><td class="mono">${m.keys}</td><td class="mono">${ago(m.lastReq)}</td>
+  // on a phone a row is three lines (pg.css): the prefix and its state, the owner, the rest in one line (pg-line)
+  const rows = onPage.map((m) => `<tr><td class="mono" title="${esc(m.prefix)}"><a href="/m/${esc(m.prefix)}">${esc(m.prefix)}</a></td>${owner ? '' : `<td class="mono pg-owner" title="${esc(m.email)}">${esc(m.email)}</td>`}<td class="mono pg-wide-only">${esc(m.variant)}</td>
+<td class="pg-st">${pill(m.state)}</td><td class="pg-wide-only">${m.inited ? 'Yes' : 'Not yet'}</td><td class="mono pg-wide-only">${m.keys}</td><td class="mono pg-wide-only">${ago(m.lastReq)}</td>
+<td class="pg-line">${esc(m.variant)} · ${m.inited ? 'personalised' : 'in its box'} · ${m.keys} ${m.keys === 1 ? 'key' : 'keys'} · ${m.lastReq ? `used ${ago(m.lastReq)}` : 'never used'}</td>
 <td><div class="acts">${m.state === 'active' ? `<a class="button small plain" href="${esc(managerUrl(cfg, m.prefix))}">Open in the Manager</a>` : ''}</div></td></tr>`).join('');
   const main = `<div class="page-head"><p class="eyebrow">Modules</p><h1>${head}</h1><p>${lede}</p></div>${needs}
-<section class="card"><div class="card-head"><span>All modules</span><span class="v">${mods.length}</span></div>
+<section class="card"><div class="card-head pg-dup"><span>All modules</span><span class="v">${mods.length}</span></div>
 <form class="toolbar" method="get" action="/"><input type="search" name="q" value="${esc(q)}" placeholder="${owner ? 'Prefix' : 'Prefix or e-mail'}" aria-label="Search modules"><input type="hidden" name="state" value="${esc(filter)}">${sort !== 'last' || dir !== 'desc' ? `<input type="hidden" name="sort" value="${sort}"><input type="hidden" name="dir" value="${dir}">` : ''}${per !== 10 ? `<input type="hidden" name="per" value="${per}">` : ''}
 <div class="seg" role="group" aria-label="Filter by state">${seg('all', 'All')}${seg('active', 'Active')}${seg('pending', 'Waiting')}${seg('blocked', 'Blocked')}${counts.unconfirmed ? seg('unconfirmed', 'Unconfirmed') : ''}</div></form>
 ${shown.length ? `<div class="table-wrap"><table class="pg-mods${owner ? ' mine' : ''}"><colgroup><col class="c-prefix">${owner ? '' : '<col class="c-owner">'}<col class="c-variant"><col class="c-state"><col class="c-pers"><col class="c-keys"><col class="c-last"><col class="c-act"></colgroup><thead><tr>${th('prefix', 'Prefix')}${owner ? '' : th('owner', 'Owner')}${th('variant', 'Variant')}${th('state', 'State')}${th('personalised', 'Personalised')}${th('keys', 'Keys')}${th('last', 'Last request')}<th></th></tr></thead><tbody>${rows}</tbody></table></div>`

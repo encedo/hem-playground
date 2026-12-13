@@ -132,6 +132,7 @@ table.pg-mods .c-prefix { width: 15%; } table.pg-mods .c-owner { width: 22%; } t
 table.pg-mods .c-state { width: 12%; } table.pg-mods .c-pers { width: 10%; } table.pg-mods .c-keys { width: 7%; }
 table.pg-mods .c-last { width: 13%; } table.pg-mods .c-act { width: 200px; }
 table.pg-mods.mine { min-width: 820px; } table.pg-mods.mine .c-prefix { width: 22%; }
+table.pg-mods td.pg-line { display: none; }   /* the phone's summary line */
 
 /* View as: the banner stays in sight */
 .pg-viewing { position: sticky; top: 0; z-index: 5; background: var(--sealed-soft); border: 1px solid var(--sealed); color: var(--ink); margin-bottom: 24px; }
@@ -169,4 +170,15 @@ table.pg-accts .c-last { width: 14%; } table.pg-accts .c-act { width: 130px; }
   .table-wrap table.pg-reqs td::before { display: none; }
   .table-wrap table.pg-reqs td:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
   .table-wrap table.pg-reqs td:nth-child(n+5) { display: none; }
+  /* the modules list says its count in the heading; the card head said it again */
+  .card-head.pg-dup { display: none; }
+  /* a module in three lines: prefix and state, owner, the rest; the button under them */
+  .table-wrap table.pg-mods tbody tr:not(.detail) { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; }
+  .table-wrap table.pg-mods tbody tr:not(.detail) > td:first-child { grid-column: 1; font-size: 15px; }
+  .table-wrap table.pg-mods td.pg-st { grid-column: 2; grid-row: 1; }
+  .table-wrap table.pg-mods td.pg-owner, .table-wrap table.pg-mods td.pg-line { grid-column: 1 / -1; }
+  .table-wrap table.pg-mods td.pg-wide-only { display: none; }
+  .table-wrap table.pg-mods td.pg-line { display: block; font-size: 13px; color: var(--ink-soft); }
+  .table-wrap table.pg-mods td::before { display: none; }
+  .table-wrap table.pg-mods td.pg-acts { margin-top: 6px; }
 }
