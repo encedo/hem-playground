@@ -128,8 +128,27 @@ export function adminShell(cfg, active, main, { count = 0, user = '', role = 'ad
   return doc(role === 'admin' ? 'Playground admin' : 'My modules', `<div class="app">
 <aside class="sidebar"><div class="brand">${MARK}<div class="name"><b>${role === 'admin' ? 'Playground admin' : 'HEM Playground'}</b></div></div>
 <nav class="nav">${role === 'admin' ? nav('/', 'Modules', 'modules', count) + nav('/accounts', 'Accounts', 'accounts') + nav('/reserved', 'Reserved prefixes', 'reserved') + nav('/settings', 'Settings', 'settings') : nav('/', 'My modules', 'modules', count)}${viewing ? '' : nav('/passkeys', 'Passkeys', 'passkeys')}</nav>
-<div class="sidebar-foot"><span>Signed in as <span class="host">${esc(user)}</span></span>${role === 'admin' ? `<span>Registration: <span class="host">${esc(cfg.modeLabel)}</span></span>` : ''}<a href="/logout">Sign out</a></div></aside>
-<main class="main">${viewing ? `<p class="notice pg-viewing">Viewing as <b>${esc(user)}</b>, opened by ${esc(viewing)}. Passkeys and new modules are not offered. <a href="/view-as/stop">Stop and go back</a></p>` : ''}${main}</main></div>`, { script });
+<div class="sidebar-foot"><span class="pg-who">Signed in as <span class="host">${esc(user)}</span></span>${role === 'admin' ? `<span class="pg-reg">Registration: <span class="host">${esc(cfg.modeLabel)}</span></span>` : ''}<a href="/logout">Sign out</a></div></aside>
+<main class="main">${viewing ? `<p class="notice pg-viewing">Viewing as <b>${esc(user)}</b>, opened by ${esc(viewing)}. Passkeys and new modules are not offered. <a href="/view-as/stop">Stop and go back</a></p>` : ''}${labelTables(main)}</main></div>`, { script });
+}
+
+/**
+ * On a phone a table row is a card (the Manager's style.css, max-width 640px), and each value
+ * carries its column's name: data-label from the table's own header, so no page says it twice.
+ * The buttons' cell is marked (td.pg-acts) to go across the card; on a wide screen it is left as it was.
+ */
+export function labelTables(html) {
+  return html.replace(/<table\b[\s\S]*?<\/table>/g, (table) => {
+    const head = table.match(/<thead>([\s\S]*?)<\/thead>/);
+    if (!head) return table;
+    const names = [...head[1].matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g)]
+      .map((m) => m[1].replace(/<span class="arrow"[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').trim());
+    return table.replace(/<tbody>[\s\S]*?<\/tbody>/, (body) => body.replace(/<tr\b[^>]*>[\s\S]*?<\/tr>/g, (tr) => {
+      let i = 0;
+      return tr.replace(/<td\b/g, () => { const n = names[i++]; return n ? `<td data-label="${n}"` : '<td'; })
+        .replace(/<td>(<div class="acts">)/g, '<td class="pg-acts">$1');
+    }));
+  });
 }
 
 const passkeyLogin = `${PASSKEY_JS}

@@ -92,7 +92,7 @@ export function modulePage(cfg, sess, m, { dev, boot, log, keys, statusJson, cou
 <div><dt>Session since</dt><dd class="mono">${date(Math.floor(boot.started / 1000))} (boot ${boot.n})</dd></div>
 <div><dt>Requests kept</dt><dd class="mono">${reqs.length} · ${errs} errors</dd></div>
 <div><dt>Registered</dt><dd class="mono">${date(m.created).slice(0, 10)}</dd></div>
-</dl><p class="status-note">The record holds no passwords: like a real module it keeps only the public keys the passwords derive, so an administrator cannot sign in as the owner.</p></section>
+</dl><p class="status-note pg-nopw">The record holds no passwords: like a real module it keeps only the public keys the passwords derive, so an administrator cannot sign in as the owner.</p></section>
 <div class="grid-2">
 <section class="card"><div class="card-head"><span>Enter it</span></div>
 <div class="act"><div><h2>Open in the Manager</h2><p>The owner's password is still needed; the Manager asks for it as it would on a PPA.</p></div><a class="button" href="${esc(managerUrl(cfg, p))}">Open in the Manager</a></div>
@@ -106,7 +106,7 @@ ${sess.role === 'admin' ? `<div class="act"><div><h2>${block[1]}</h2><p>${block[
 <div class="act"><div><h2>${sess.role === 'admin' ? 'Delete' : 'Give it up'}</h2><p class="risk">The module and its address go. The prefix is free for anyone after that.</p></div>${actForm(p, 'delete', sess.role === 'admin' ? 'Delete' : 'Give it up', csrf, 'exposed')}</div>
 </section></div>
 <section class="card"><div class="card-head"><span>Last requests</span><span class="v">the last ${cfg.logKeep}, no bodies</span></div>
-${reqs.length ? `<div class="table-wrap"><table class="compact"><thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>ms</th><th>Origin</th></tr></thead><tbody>
+${reqs.length ? `<div class="table-wrap"><table class="compact pg-reqs"><thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>ms</th><th>Origin</th></tr></thead><tbody>
 ${reqs.slice(0, 50).map((r) => `<tr><td class="mono">${new Date(r.t * 1000).toISOString().slice(11, 19)}</td><td class="mono">${esc(r.m)}</td><td class="mono">${esc(r.p)}</td><td class="mono${r.s >= 400 ? ' err' : ''}">${r.s}</td><td class="mono">${r.ms}</td><td class="mono">${esc(r.o || '—')}</td></tr>`).join('')}
 </tbody></table></div>` : '<div class="card-body"><p class="soft">No request yet.</p></div>'}
 <div class="card-foot"><span>${Math.min(50, reqs.length)} of ${reqs.length}</span><a href="/m/${esc(p)}/log.jsonl">Download as JSON lines</a></div></section>`;
