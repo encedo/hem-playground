@@ -75,12 +75,13 @@ ${owner ? '' : createCard(cfg, sess, create)}`;
 export function modulePage(cfg, sess, m, { dev, boot, log, keys, statusJson, count }) {
   const csrf = auth.csrfToken(sess);
   const p = m.prefix;
-  const st = m.state === 'active' ? (dev.inited ? 'is personalised and answering.' : 'is answering, still in its box.') : m.state === 'blocked' ? 'is blocked: every request gets 503.' : m.state === 'pending' ? 'waits for your approval.' : 'waits for its owner to confirm the e-mail.';
+  // the state alone: the name is in the eyebrow and the card under it (owner, 2026-12-13)
+  const st = m.state === 'active' ? (dev.inited ? 'Personalised and answering.' : 'Answering, still in its box.') : m.state === 'blocked' ? 'Blocked: every request gets 503.' : m.state === 'pending' ? 'Waiting for your approval.' : 'Waiting for its owner to confirm the e-mail.';
   const reqs = (log ?? []);
   const errs = reqs.filter((r) => r.s >= 400).length;
   const block = m.state === 'blocked' ? ['unblock', 'Unblock', 'Requests are answered again. Keys and settings were kept.'] : ['block', 'Block', 'Every request answers 503 until it is unblocked. Keys and settings stay.'];
   const main = `<a class="note" href="/">← ${sess.role === 'admin' ? 'All modules' : 'My modules'}</a>
-<div class="page-head"><p class="eyebrow">Module · ${esc(p)}</p><h1>${esc(p)}.${esc(cfg.domain)} ${st}</h1></div>
+<div class="page-head"><p class="eyebrow">Module · ${esc(p)}</p><h1>${st}</h1></div>
 <section class="card"><div class="card-head"><span class="v">${esc(p)}</span>${pill(m.state)}</div>
 <dl class="status-grid">
 <div><dt>Address</dt><dd class="mono">${esc(moduleUrl(cfg, p))}</dd></div>
