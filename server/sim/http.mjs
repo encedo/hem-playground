@@ -104,6 +104,17 @@ export function checkBearer(boot, header, now) {
   return p;
 }
 
+// ---- bridge mode (DEV-544) -------------------------------------------------------
+/**
+ * The bridge name of a hostname that is exactly <label>.ence.do: <label>.go.ence.do; any
+ * other has none. The playground (still 1.3.1) takes the flag as the firmware does and
+ * keeps it; nothing follows from it here: no bridge, no second name in the CSR or CORS.
+ */
+export function bridgeHost(hostname) {
+  const m = /^([^.]+)\.ence\.do$/i.exec(String(hostname ?? ''));
+  return m ? `${m[1].toLowerCase()}.go.ence.do` : null;
+}
+
 // ---- CORS -------------------------------------------------------------------------------
 export function originAllowed(list, origin) {
   const i = origin.indexOf('://');

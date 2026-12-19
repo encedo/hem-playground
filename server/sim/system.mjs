@@ -2,7 +2,7 @@
 
 import crypto from 'node:crypto';
 import { hkdf, b64, unb64, unb64urlNoPad, jwtParse, jwtVerify, jwtSign, x25519, hmac, isPrintable, isHex32, sha, rand, validX25519Pub } from './codec.mjs';
-import { fail, hasScope, scopes } from './http.mjs';
+import { fail, hasScope, scopes, bridgeHost } from './http.mjs';
 import { FW_VERSION, BL_VERSION, PUBLISHER, APP_PUBKEY, TRUSTED_BACKENDS, issueNonce, nonceValid, uptime, LOG, newBoot } from './device.mjs';
 import { genuineToken, attestationJwt, slotKey, skid } from './attest.mjs';
 import { sharedAttCert } from './attkey.mjs';
@@ -112,6 +112,7 @@ export async function getConfig(ctx) {
     user: c.user ?? '', email: c.email ?? '', hostname: c.hostname ?? d.hostname, dnsd: !!c.dnsd, trusted_ts: !!c.trusted_ts,
     trusted_backend: !!c.trusted_backend, allow_keysearch: c.allow_keysearch ?? true, policy: c.policy ?? [], origin: c.origin ?? '*',
     ctx: c.ctx ?? 0, ip: c.ip ?? '192.168.7.1/24', http_option_hsts: c.http_option_hsts ?? true, http_option_dosprot_mode: c.http_option_dosprot_mode ?? 0 };
+  j.allow_bridge = c.allow_bridge === true;              // DEV-544
   if (ctx.ppa) Object.assign(j, { genuine_id: d.genuineId, storage_mode: c.storage_mode ?? 0, storage_disk0size: d.storage[0].sectors, storage_capacity: d.storage[0].sectors + d.storage[1].sectors });
   j.spk = ctx.boot.session.pub;
   j.nonce = issueNonce(ctx.boot, 300);
@@ -144,6 +145,11 @@ export async function postConfig(ctx) {
   const setBool = (f) => { if (b[f] !== undefined) { if (typeof b[f] === 'boolean') c[f] = b[f]; else bad = true; } };
   setStr('user', 63); setStr('email', 63); setStr('origin', 127);
   setBool('trusted_ts'); setBool('trusted_backend'); setBool('allow_keysearch'); setBool('http_option_hsts');
+  // DEV-544: true only for a hostname that is exactly <label>.ence.do, else an invalid field; off always
+  if (b.allow_bridge !== undefined) {
+    if (typeof b.allow_bridge !== 'boolean' || (b.allow_bridge && !bridgeHost(c.hostname ?? ctx.dev.hostname))) bad = true;
+    else c.allow_bridge = b.allow_bridge;
+  }
   if (b.ctx !== undefined) { if (Number.isInteger(b.ctx)) c.ctx = b.ctx; else bad = true; }
   if (b.http_option_dosprot_mode !== undefined) { if (Number.isInteger(b.http_option_dosprot_mode) && b.http_option_dosprot_mode >= 0 && b.http_option_dosprot_mode <= 4) c.http_option_dosprot_mode = b.http_option_dosprot_mode; else bad = true; }
   if (ctx.ppa) {

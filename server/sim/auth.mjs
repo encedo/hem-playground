@@ -3,7 +3,7 @@
 
 import crypto from 'node:crypto';
 import { b64, unb64, jwtParse, jwtVerify, jwtSign, x25519, hmac, isPrintable, validX25519Pub } from './codec.mjs';
-import { fail, validScope, scopes, ctxOk, TOKEN_DEFAULT_LIFE, TOKEN_MAX_LIFE } from './http.mjs';
+import { fail, validScope, scopes, ctxOk, bridgeHost, TOKEN_DEFAULT_LIFE, TOKEN_MAX_LIFE } from './http.mjs';
 import { issueNonce, nonceValid, uptime, LOG } from './device.mjs';
 import { genuineToken } from './attest.mjs';
 import { typeCode, record } from './keys.mjs';
@@ -109,6 +109,9 @@ export async function postInit(ctx) {
   if (ctx.ppa) {
     if (!str(c.ip) || !/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(c.ip) || typeof c.storage_mode !== 'number' || typeof c.storage_disk0size !== 'number' || !bool(c.dnsd)) fail(400);
   }
+  // DEV-544: bridge mode, optional, only for a hostname that is exactly <label>.ence.do.
+  // Kept and reported, nothing more: the playground has no bridge in front of it.
+  if (c.allow_bridge !== undefined && (!bool(c.allow_bridge) || (c.allow_bridge && !bridgeHost(c.hostname)))) fail(400);
   if (c.cc_mode !== undefined && !(Number.isInteger(c.cc_mode) && c.cc_mode >= 0 && c.cc_mode <= 15)) fail(400);
   if (c.policy !== undefined && !(Array.isArray(c.policy) && c.policy.every((p) => POLICIES.includes(p)))) fail(400);
   const [ip, pfx] = ctx.ppa ? c.ip.split('/') : ['192.168.7.1', '24'];
@@ -116,7 +119,7 @@ export async function postInit(ctx) {
     user: c.user.slice(0, 63), email: c.email.slice(0, 63), masterkey: c.masterkey, userkey: c.userkey,
     hostname: c.hostname.slice(0, 55), origin: c.origin.slice(0, 127),
     trusted_ts: c.trusted_ts, trusted_backend: c.trusted_backend, allow_keysearch: c.allow_keysearch,
-    ip: `${ip}/${pfx ?? 24}`, dnsd: ctx.ppa ? c.dnsd : false,
+    ip: `${ip}/${pfx ?? 24}`, dnsd: ctx.ppa ? c.dnsd : false, allow_bridge: c.allow_bridge === true,
     storage_mode: ctx.ppa ? c.storage_mode & 0xff : 0, storage_disk0size: ctx.ppa ? c.storage_disk0size : 0,
     ctx: typeof c.ctx === 'number' ? c.ctx : 0, cc_mode: c.cc_mode ?? 0, policy: [...new Set(c.policy ?? [])],
     http_option_hsts: true, http_option_dosprot_mode: 0,
